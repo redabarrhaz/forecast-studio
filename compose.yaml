@@ -1,0 +1,40 @@
+services:
+  backend:
+    build: .
+    command: ["uvicorn", "backend.main:app", "--host=0.0.0.0", "--port=8000"]
+    environment:
+      PYTHONPATH: /app
+      TIMESFM_MODEL_PATH: /models/google--timesfm-3.0-pytorch
+      TIMESFM_DEVICE: cpu
+      SETUPS_DIR: /app/data/setups
+      JOBS_DIR: /app/data/jobs
+    volumes:
+      - ./backend:/app/backend:ro
+      - ./data:/app/data
+      - ${TIMESFM_HOST_PATH:-./models}:/models:ro
+    expose:
+      - "8000"
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+
+  frontend:
+    build: .
+    command: ["streamlit", "run", "frontend/app.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.fileWatcherType=poll"]
+    environment:
+      PYTHONPATH: /app
+      BACKEND_URL: http://backend:8000
+      APP_ENV: ${APP_ENV:-Local}
+      TIMESFM_DEVICE: cpu
+    ports:
+      - "127.0.0.1:8601:8501"
+    volumes:
+      - ./frontend:/app/frontend:ro
+      - ./frontend/.streamlit:/app/.streamlit:ro
+    depends_on:
+      backend:
+        condition: service_healthy
